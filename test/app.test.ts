@@ -10,7 +10,7 @@ const env = {
     TOKEN_GITHUB: 'nr_github',
 }
 
-function setup(lokiStatus = 204, overrides: Record<string, string | undefined> = {}) {
+function setup(lokiStatus = 204, overrides: Record<string, unknown> = {}) {
     const pushed: unknown[] = []
     const urls: string[] = []
     const logged: { level: string; entry: object }[] = []
@@ -530,5 +530,41 @@ describe('GET /healthz', () => {
     it('is 503 while no source can authenticate', async () => {
         const { send } = setup(204, { TOKEN_GITHUB: undefined })
         expect((await send('/healthz')).status).toBe(503)
+    })
+})
+
+describe('a cfmail channel', () => {
+    const mail = { CHANNEL_MAIL_TYPE: 'cfmail', CHANNEL_MAIL_FROM: 'relay@example.com', CHANNEL_MAIL_TO: 'you@example.com' }
+    const binding = () => {
+        const sent: unknown[] = []
+        const send = async (email: unknown) => {
+            sent.push(email)
+            return { messageId: '<id@example.com>' }
+        }
+        return { sent, EMAIL: { send } }
+    }
+
+    it('is ready with the binding, or with an account and a token, and not with neither', async () => {
+        expect((await setup(204, { ...mail, EMAIL: binding().EMAIL }).send('/healthz')).status).toBe(200)
+        expect((await setup(204, { ...mail, CHANNEL_MAIL_ACCOUNT_ID: 'account', CHANNEL_MAIL_TOKEN: 'cf-token' }).send('/healthz')).status).toBe(200)
+        expect((await setup(204, mail).send('/healthz')).status).toBe(503)
+        expect((await setup(204, { ...mail, EMAIL: 'relay@example.com' }).send('/healthz')).status).toBe(503)
+    })
+
+    it('sends through the binding the environment holds', async () => {
+        const { sent, EMAIL } = binding()
+        const { urls, send } = setup(204, { ...mail, EMAIL })
+        const response = await send('/webhook?channels=mail', authorized({ title: 'deploy done' }))
+        expect(await response.json()).toEqual({ messages: [{ delivered: ['mail'], failed: [] }] })
+        expect(sent).toEqual([{ from: 'relay@example.com', to: ['you@example.com'], subject: 'deploy done', text: 'deploy done' }])
+        expect(urls).toEqual([])
+    })
+
+    it('fails naming both ways to send while it has neither', async () => {
+        const { send } = setup(204, mail)
+        const response = await send('/webhook?channels=mail', authorized({ title: 'deploy done' }))
+        expect(await response.json()).toEqual({
+            messages: [{ delivered: [], failed: [{ channel: 'mail', error: 'missing binding EMAIL or ACCOUNT_ID and TOKEN' }] }],
+        })
     })
 })
