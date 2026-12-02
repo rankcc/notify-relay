@@ -22,12 +22,17 @@ export interface SendContext {
     now: () => number
     signal: AbortSignal
     channel: string
+    binding?: object
 }
 
 export interface Outbound {
     type: string
     params: readonly string[]
     optional?: readonly string[]
+    // The default name of the platform binding the type uses; a channel may name another in BINDING
+    binding?: string
+    // What a fixed list of parameters cannot express, such as a binding or one of two sets of parameters
+    missing?: (params: Record<string, string>, binding: object | undefined) => string[]
     recipients?: (value: string, params: Record<string, string>) => string | undefined
     send(message: Message, params: Record<string, string>, ctx: SendContext): Promise<void>
 }
@@ -80,13 +85,14 @@ export async function deliver(message: Message, route: Route, deps: Deps): Promi
 async function attempt(message: Message, name: string, deps: Deps): Promise<string | undefined> {
     const channel = deps.channels.get(name)
     if (!channel) return 'unknown channel'
-    const { adapter, params, missing } = channel
+    const { adapter, params, binding, missing } = channel
     if (!adapter) return `unknown type '${channel.type}'`
     if (missing.length > 0) return `missing ${missing.join(', ')}`
+    const { fetch, connect, now } = deps
     for (let retried = false; ; retried = true) {
         try {
             await withTimeout(
-                (signal) => adapter.send(message, params, { fetch: deps.fetch, connect: deps.connect, now: deps.now, signal, channel: name }),
+                (signal) => adapter.send(message, params, { fetch, connect, now, signal, channel: name, ...(binding && { binding }) }),
                 deps.timeoutMs ?? TIMEOUT_MS,
             )
             return undefined

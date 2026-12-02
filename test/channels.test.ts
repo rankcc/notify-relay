@@ -106,3 +106,57 @@ describe('resolveChannels', () => {
         expect(channels.size).toBe(0)
     })
 })
+
+describe('resolveChannels for a type that uses a binding', () => {
+    const post: Outbound = {
+        type: 'post',
+        params: ['TO'],
+        optional: ['BINDING'],
+        binding: 'POST',
+        missing: (_params, binding) => (binding ? [] : ['a binding']),
+        send: async () => {},
+    }
+    const typed = { ...adapters, post }
+    const sender = { send: async () => ({}) }
+    const other = { send: async () => ({}) }
+
+    it('gives a channel the binding of the type’s default name', () => {
+        const mail = resolveChannels({ CHANNEL_MAIL_TYPE: 'post', CHANNEL_MAIL_TO: 'x', POST: sender }, typed).get('mail')!
+        expect(mail.binding).toBe(sender)
+        expect(mail.missing).toEqual([])
+    })
+
+    it('looks for the binding the channel names in BINDING instead', () => {
+        const env = { CHANNEL_MAIL_TYPE: 'post', CHANNEL_MAIL_TO: 'x', CHANNEL_MAIL_BINDING: 'OTHER', POST: sender, OTHER: other }
+        expect(resolveChannels(env, typed).get('mail')!.binding).toBe(other)
+    })
+
+    it('adds what the type reports missing to the parameters it lacks', () => {
+        const mail = resolveChannels({ CHANNEL_MAIL_TYPE: 'post' }, typed).get('mail')!
+        expect(mail.binding).toBeUndefined()
+        expect(mail.missing).toEqual(['TO', 'a binding'])
+    })
+
+    // On Node every setting is a string, so a variable of that name is never the binding
+    it('takes no string for a binding', () => {
+        const mail = resolveChannels({ CHANNEL_MAIL_TYPE: 'post', CHANNEL_MAIL_TO: 'x', POST: 'relay@example.com' }, typed).get('mail')!
+        expect(mail.binding).toBeUndefined()
+        expect(mail.missing).toEqual(['a binding'])
+    })
+
+    it.each(['toString', 'constructor', '__proto__'])('takes no %s, which every object has, for a binding', (name) => {
+        const mail = resolveChannels({ CHANNEL_MAIL_TYPE: 'post', CHANNEL_MAIL_TO: 'x', CHANNEL_MAIL_BINDING: name }, typed).get('mail')!
+        expect(mail.binding).toBeUndefined()
+    })
+
+    it('gives no binding to a type that uses none', () => {
+        const env = { CHANNEL_LOKI_TYPE: 'loki', CHANNEL_LOKI_URL: 'u', CHANNEL_LOKI_USER: 'u', CHANNEL_LOKI_TOKEN: 't', LOKI: sender }
+        expect(resolveChannels(env, typed).get('loki')).toEqual({
+            name: 'loki',
+            type: 'loki',
+            adapter: adapters.loki,
+            params: { URL: 'u', USER: 'u', TOKEN: 't' },
+            missing: [],
+        })
+    })
+})

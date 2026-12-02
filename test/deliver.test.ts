@@ -62,6 +62,20 @@ describe('deliver', () => {
         expect(seen.sort()).toEqual(['family', 'ops'])
     })
 
+    it('passes a channel its binding, and none to a channel without one', async () => {
+        const seen: Record<string, unknown> = {}
+        const adapter: Outbound = { type: 'fake', params: [], send: async (_msg, _params, ctx) => void (seen[ctx.channel] = ctx.binding) }
+        const binding = { send: async () => ({}) }
+        const channels = new Map<string, Channel>([
+            ['mail', { name: 'mail', type: 'fake', adapter, params: {}, binding, missing: [] }],
+            ['logs', { name: 'logs', type: 'fake', adapter, params: {}, missing: [] }],
+        ])
+        const { deps } = setup({})
+        await deliver(message, route(['mail', 'logs']), { ...deps, channels })
+        expect(seen).toEqual({ mail: binding, logs: undefined })
+        expect(seen.mail).toBe(binding)
+    })
+
     it('sends to the whole primary group', async () => {
         const { calls, deps } = setup({ a: ['ok'], b: ['ok'] })
         const outcome = await deliver(message, route(['a', 'b'], ['c']), deps)
