@@ -76,4 +76,8 @@ jobs:
           LIVE_FEISHU_SECRET: ${{ secrets.LIVE_FEISHU_SECRET }}
           LIVE_TELEGRAM_TOKEN: ${{ secrets.LIVE_TELEGRAM_TOKEN }}
           LIVE_TELEGRAM_CHAT: ${{ secrets.LIVE_TELEGRAM_CHAT }}
+          LIVE_CFMAIL_ACCOUNT_ID: ${{ secrets.LIVE_CFMAIL_ACCOUNT_ID }}
+          LIVE_CFMAIL_TOKEN: ${{ secrets.LIVE_CFMAIL_TOKEN }}
+          LIVE_CFMAIL_FROM: ${{ secrets.LIVE_CFMAIL_FROM }}
+          LIVE_CFMAIL_TO: ${{ secrets.LIVE_CFMAIL_TO }}
         run: npm run test:live
