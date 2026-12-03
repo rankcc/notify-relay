@@ -602,11 +602,11 @@ The Node server in an image of its own: `node:24-alpine` and the one bundled fil
 root. It runs wherever containers do, such as Cloud Run, Fly.io, Railway, Render, ECS or Kubernetes.
 
 After the test and Docker jobs pass on `main`, CI publishes linux/amd64 and linux/arm64 images as
-`ghcr.io/therank/notify-relay:sha-<commit>` (the first seven commit characters). It updates `latest`
+`ghcr.io/rankcc/notify-relay:sha-<commit>` (the first seven commit characters). It updates `latest`
 only if that commit is still the tip of `main`.
 
 ```bash
-docker run --publish 8080:8080 --env-file relay.env ghcr.io/therank/notify-relay:latest
+docker run --publish 8080:8080 --env-file relay.env ghcr.io/rankcc/notify-relay:latest
 ```
 
 - `relay.env` holds the settings, one `NAME=value` per line. Docker takes each value as written, quotes
@@ -625,7 +625,7 @@ Cloud Run deploys public GHCR images directly. A Cloud Run function is a Cloud R
 source and billed the same way, so on Google Cloud the image is also the serverless deploy:
 
 ```bash
-gcloud run deploy notify-relay --image ghcr.io/therank/notify-relay:sha-<commit> \
+gcloud run deploy notify-relay --image ghcr.io/rankcc/notify-relay:sha-<commit> \
     --region <region> --allow-unauthenticated --env-vars-file relay.env \
     --startup-probe httpGet.path=/healthz
 ```

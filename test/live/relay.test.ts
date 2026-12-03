@@ -164,24 +164,24 @@ describe('live', () => {
     it.skipIf(!vars.CHANNEL_SLACK_TYPE)('posts to Slack, with mrkdwn and a link', async () => {
         const rich = `Sent through *slack* on ${vars.LIVE_TARGET} by the live test, as _mrkdwn_.`
         const outcome = { messages: [{ delivered: ['slack'], failed: [] }] }
-        expect(await send('slack', false, { rich, url: 'https://github.com/theRank/notify-relay' })).toEqual(outcome)
+        expect(await send('slack', false, { rich, url: 'https://github.com/rankcc/notify-relay' })).toEqual(outcome)
     })
 
     it.skipIf(!vars.CHANNEL_DISCORD_TYPE)('posts to Discord, as an embed with Markdown', async () => {
         const rich = `Sent through **discord** on ${vars.LIVE_TARGET} by the live test, as _Markdown_.`
         const outcome = { messages: [{ delivered: ['discord'], failed: [] }] }
-        expect(await send('discord', false, { rich, level: 'high', url: 'https://github.com/theRank/notify-relay' })).toEqual(outcome)
+        expect(await send('discord', false, { rich, level: 'high', url: 'https://github.com/rankcc/notify-relay' })).toEqual(outcome)
     })
 
     it.skipIf(!vars.CHANNEL_FEISHU_TYPE)('posts to Feishu, as a card with Markdown', async () => {
         const rich = `Sent through **feishu** on ${vars.LIVE_TARGET} by the live test, as *Markdown*.`
         const outcome = { messages: [{ delivered: ['feishu'], failed: [] }] }
-        expect(await send('feishu', false, { rich, level: 'high', url: 'https://github.com/theRank/notify-relay' })).toEqual(outcome)
+        expect(await send('feishu', false, { rich, level: 'high', url: 'https://github.com/rankcc/notify-relay' })).toEqual(outcome)
     })
 
     it.skipIf(!vars.CHANNEL_TELEGRAM_TYPE)('sends to Telegram, as a classic message', async () => {
         const outcome = { messages: [{ delivered: ['telegram'], failed: [] }] }
-        expect(await send('telegram', false, { level: 'high', url: 'https://github.com/theRank/notify-relay' })).toEqual(outcome)
+        expect(await send('telegram', false, { level: 'high', url: 'https://github.com/rankcc/notify-relay' })).toEqual(outcome)
     })
 
     it.skipIf(!vars.CHANNEL_TELEGRAM_TYPE)('sends to Telegram, as a rich message with Markdown', async () => {
