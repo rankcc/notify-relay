@@ -141,16 +141,20 @@ describe('live', () => {
         expect(await response.json()).toEqual({ messages: [{ delivered: ['loki'], failed: [] }] })
     })
 
-    it.each([
-        ['smtp-587', 'plain text', false],
-        ['smtp-465', 'HTML', true],
-        ['gmail', 'HTML', true],
-    ])('gets mail through %s as %s into the mailbox', async (channel, _, html) => {
+    async function mailArrives(channel: string, html: boolean): Promise<void> {
         expect(await send(channel, html)).toEqual({ messages: [{ delivered: [channel], failed: [] }] })
         const flags = await received(channel)
         expect(flags).toBeDefined()
         if (flags!.some((flag) => flag.toLowerCase() === '\\junk')) console.warn(`${channel}: landed in junk`)
-    }, 90_000)
+    }
+
+    it.each([
+        ['smtp-587', 'plain text', false],
+        ['smtp-465', 'HTML', true],
+        ['gmail', 'HTML', true],
+    ])('gets mail through %s as %s into the mailbox', (channel, _, html) => mailArrives(channel, html), 90_000)
+
+    it.skipIf(!vars.CHANNEL_CFMAIL_TYPE)('gets mail through cfmail as HTML into the mailbox', () => mailArrives('cfmail', true), 90_000)
 
     // These optional channels verify provider acceptance only; inspect rendering on the device or in chat.
     it.skipIf(!vars.CHANNEL_BARK_TYPE)('pushes through Bark', async () => {

@@ -77,6 +77,22 @@ describe('the deployed handler', () => {
     })
 })
 
+// Miniflare's send_email binding checks the message's shape and the binding's allowed recipients
+describe('a cfmail channel', () => {
+    const post = (body: object) =>
+        call('POST', '/webhook?channels=mail', { headers: { authorization: 'Bearer nr_test' }, body: JSON.stringify(body) })
+
+    it('sends through the runtime’s send_email binding', async () => {
+        const response = await post({ title: '部署完成 deploy done', text: 'see the run', rich: '<p>see the run</p>' })
+        expect(await response.json()).toEqual({ messages: [{ delivered: ['mail'], failed: [] }] })
+    })
+
+    it('fails when the binding refuses a recipient', async () => {
+        const response = await post({ title: 'deploy done', to: { mail: 'Ops <ops@example.com>' } })
+        expect(await response.json()).toEqual({ messages: [{ delivered: [], failed: [{ channel: 'mail', error: 'binding refused the message' }] }] })
+    })
+})
+
 describe('unknown paths', () => {
     it('are 404', async () => {
         const response = await call('GET', '/nope')

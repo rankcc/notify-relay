@@ -77,18 +77,28 @@ function part(type: string, content: string): string {
     ].join('\r\n')
 }
 
-function mailboxes(value: string, param: string): { header: string; address: string }[] {
+export interface Mailbox {
+    name: string
+    address: string
+}
+
+// '' is no name
+export function parseMailboxes(value: string, param: string): Mailbox[] {
     const parsed = parseAddresses(value)
     if (parsed === undefined) throw new Error(`invalid ${param}`)
-    return parsed.map(({ name, address }) => {
+    return parsed
+}
+
+function mailboxes(value: string, param: string): { header: string; address: string }[] {
+    return parseMailboxes(value, param).map(({ name, address }) => {
         if (name === '') return { header: address, address }
         if (/^[\x20-\x7e]*$/.test(name)) return { header: `"${name.replace(/[\\"]/g, '\\$&')}" <${address}>`, address }
         return { header: `${words(name)}\r\n <${address}>`, address }
     })
 }
 
-function parseAddresses(value: string): { name: string; address: string }[] | undefined {
-    const parsed: { name: string; address: string }[] = []
+function parseAddresses(value: string): Mailbox[] | undefined {
+    const parsed: Mailbox[] = []
     for (const item of split(value)) {
         const trimmed = item.trim()
         if (ADDRESS.test(trimmed)) {
@@ -103,7 +113,7 @@ function parseAddresses(value: string): { name: string; address: string }[] | un
 }
 
 // Split at the last '<' to avoid quadratic regex backtracking on long runs of spaces.
-function parseMailbox(value: string): { name: string; address: string } | undefined {
+function parseMailbox(value: string): Mailbox | undefined {
     const open = value.lastIndexOf('<')
     if (open < 0 || !value.endsWith('>')) return undefined
     const address = value.slice(open + 1, -1)

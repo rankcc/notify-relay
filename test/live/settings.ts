@@ -29,6 +29,10 @@ const OPTIONAL = [
     'LIVE_FEISHU_SECRET',
     'LIVE_TELEGRAM_TOKEN',
     'LIVE_TELEGRAM_CHAT',
+    'LIVE_CFMAIL_ACCOUNT_ID',
+    'LIVE_CFMAIL_TOKEN',
+    'LIVE_CFMAIL_FROM',
+    'LIVE_CFMAIL_TO',
 ] as const
 
 export type Live = Record<(typeof NAMES)[number], string> & Partial<Record<(typeof OPTIONAL)[number], string>>
@@ -67,6 +71,17 @@ export function relaySettings(live: Live, token: string, topic: string): Record<
         CHANNEL_GMAIL_REFRESH_TOKEN: live.LIVE_GMAIL_REFRESH_TOKEN,
         CHANNEL_GMAIL_FROM: live.LIVE_GMAIL_FROM,
         CHANNEL_GMAIL_TO: live.LIVE_GMAIL_TO,
+        // The test's own Worker has no send_email binding, so this goes through the API
+        ...(live.LIVE_CFMAIL_ACCOUNT_ID &&
+            live.LIVE_CFMAIL_TOKEN &&
+            live.LIVE_CFMAIL_FROM &&
+            live.LIVE_CFMAIL_TO && {
+                CHANNEL_CFMAIL_TYPE: 'cfmail',
+                CHANNEL_CFMAIL_ACCOUNT_ID: live.LIVE_CFMAIL_ACCOUNT_ID,
+                CHANNEL_CFMAIL_TOKEN: live.LIVE_CFMAIL_TOKEN,
+                CHANNEL_CFMAIL_FROM: live.LIVE_CFMAIL_FROM,
+                CHANNEL_CFMAIL_TO: live.LIVE_CFMAIL_TO,
+            }),
         ...(live.LIVE_BARK_KEY && { CHANNEL_BARK_TYPE: 'bark', CHANNEL_BARK_KEY: live.LIVE_BARK_KEY }),
         ...(live.LIVE_SLACK_URL && { CHANNEL_SLACK_TYPE: 'slack', CHANNEL_SLACK_URL: live.LIVE_SLACK_URL }),
         ...(live.LIVE_DISCORD_URL && { CHANNEL_DISCORD_TYPE: 'discord', CHANNEL_DISCORD_URL: live.LIVE_DISCORD_URL }),

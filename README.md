@@ -10,8 +10,8 @@ escalation belong upstream. Send critical pages through an independent paging se
 
 ```text
 inbound adapters               message           outbound adapters
-/webhook, /alertmanager  ──→  Message  ──→  deliver  ──→  loki, smtp, gmail, bark, ntfy, slack,
-                                                          discord, feishu, telegram, webhook
+/webhook, /alertmanager  ──→  Message  ──→  deliver  ──→  loki, smtp, gmail, cfmail, bark, ntfy,
+                                                          slack, discord, feishu, telegram, webhook
 ```
 
 ## API
@@ -42,7 +42,7 @@ Sender retries also resend the copy.
 |---|---|---|
 | `title` | yes | One line |
 | `text` | no | Plain text |
-| `rich` | no | Formatted text in the channel's own markup: HTML for `smtp` and `gmail`, mrkdwn for `slack`, Markdown where a channel renders it |
+| `rich` | no | Formatted text in the channel's own markup: HTML for `smtp`, `gmail` and `cfmail`, mrkdwn for `slack`, Markdown where a channel renders it |
 | `level` | no | `low`, `normal` (default), `high` or `critical`. How loudly each channel notifies, never which channels |
 | `url` | no | A link back to the source; https only, with no whitespace or control characters in it |
 | `key` | no | On channels that support it, a new message with the same key replaces the previous one |
@@ -65,7 +65,7 @@ A channel delivers to its configured recipients (`TO` on mail channels) unless `
 ```
 
 Each entry must name a channel in `channels`, `fallback` or `also`, of a type that takes recipients
-(`smtp`, `gmail`), written in that type's syntax and admitted by the channel's `ALLOW_TO`; otherwise the
+(`smtp`, `gmail`, `cfmail`), written in that type's syntax and admitted by the channel's `ALLOW_TO`; otherwise the
 request is a 400 and nothing is delivered. A channel without an entry, a fallback included, uses its own
 recipients. Any sender token that may use the channel can reach whoever `ALLOW_TO` admits, so keep it
 narrow.
@@ -295,6 +295,48 @@ Getting the refresh token, once:
 The token stays valid until the grant is revoked, the account's password changes, or it goes unused for
 six months. A dead token fails delivery with `refresh token revoked or expired (invalid_grant)`;
 `/healthz` cannot see it, since the parameters are still set.
+
+### `cfmail`
+
+Sends an email through [Cloudflare Email Sending](https://developers.cloudflare.com/email-service/), in
+beta. The content is what `smtp` sends: `title` as the subject, `text` (or the title) as the plain-text
+body and `rich` as the HTML alternative. It sends one of two ways:
+
+- **Through a `send_email` binding**, on Workers, when the Worker has one: no secret is needed. The binding
+  is the deployment's, not in this repository's `wrangler.jsonc`:
+
+  ```jsonc
+  "send_email": [{ "name": "EMAIL" }]
+  ```
+
+  It may also restrict senders and recipients (`allowed_sender_addresses`,
+  `allowed_destination_addresses`), which Cloudflare enforces whatever `TO` and `ALLOW_TO` say.
+- **Through the REST API**, on any platform, with an account ID and an API token.
+
+Given both, it uses the binding and leaves the token unused. Given neither, the channel is missing
+`binding EMAIL or ACCOUNT_ID and TOKEN`.
+
+| Parameter | Keep as | Meaning |
+|---|---|---|
+| `FROM` | variable | The sender, on a domain onboarded to Email Sending |
+| `TO` | variable or secret | The recipients unless `to` names others for this channel |
+| `ALLOW_TO` | variable, optional | Which recipients a message may name in `to`. Without it, none |
+| `BINDING` | variable, optional | The `send_email` binding's name. Defaults to `EMAIL` |
+| `ACCOUNT_ID` | variable, optional | The Cloudflare account, for the API |
+| `TOKEN` | secret, optional | For the API: an API token with the *Email Sending: Edit* permission only |
+
+`TO`, `FROM` and `ALLOW_TO` work as for `smtp`. Before the first mail:
+
+- Onboard the sender's domain under *Email Service → Email Sending*. It must be on Cloudflare DNS; the
+  records go on `cf-bounce.<domain>`, plus DMARC on the domain if it has none, so its MX stays as it is.
+- On the Workers Free plan, mail goes only to the account's verified destination addresses (*Email
+  Routing → Destination Addresses*), for free. Workers Paid sends to anyone, with a monthly quota.
+
+Errors are the binding's code, such as `E_RECIPIENT_PLAN_RESTRICTED`, or the API's status and error
+identifier, such as `HTTP 403 (email.recipient_plan_restricted)`; anything else the binding throws is
+`binding refused the message`. A burst limit is retried once. The API may accept a message and reach no
+recipient, which fails as `permanently bounced`, `recipient suppressed` or `not delivered`; reaching one
+recipient of several counts as delivered.
 
 ### `bark`
 
@@ -528,6 +570,8 @@ npx wrangler secret put TOKEN_GITHUB
   `secrets.required`: the first deploy succeeds, then `/healthz` stays 503 until the secrets are in.
 - `workers_dev` and preview URLs are off and no routes are declared. Attach a custom domain yourself
   (dashboard, Terraform, or `routes` in your own config); deploys then leave it alone.
+- Bindings are not settings: declare the `send_email` binding a [`cfmail`](#cfmail) channel uses in a
+  config of your own as well.
 - A custom domain answers plain HTTP too, and passes it to the Worker, unless the zone's *Always Use
   HTTPS* is on.
 - `observability` is on, so Cloudflare keeps the [logs](#logs), and a line of its own per invocation
@@ -701,10 +745,11 @@ npm run dev         # a local Worker
 | `webhook` | A signed post to the same topic, which ntfy keeps as the message, read back as the JSON sent | |
 | `smtp` | Mail to one server, plain text over 587 and HTML over 465 | `LIVE_SMTP_HOST`, `LIVE_SMTP_USER`, `LIVE_SMTP_PASSWORD`, `LIVE_SMTP_FROM`, `LIVE_SMTP_TO` |
 | `gmail` | HTML mail through the Gmail API | `LIVE_GMAIL_CLIENT_ID`, `LIVE_GMAIL_CLIENT_SECRET`, `LIVE_GMAIL_REFRESH_TOKEN`, `LIVE_GMAIL_FROM`, `LIVE_GMAIL_TO` |
+| `cfmail` | HTML mail through the Email Sending API, when all four are set; the binding is tested against Miniflare's in `npm test` only | `LIVE_CFMAIL_ACCOUNT_ID`, `LIVE_CFMAIL_TOKEN`, `LIVE_CFMAIL_FROM`, `LIVE_CFMAIL_TO` (a verified destination address on the Free plan) |
 
 Mail passes once it shows up in the recipients' mailbox, among the newest mail read over IMAP on 993
-(`LIVE_IMAP_HOST`, `LIVE_IMAP_USER`, `LIVE_IMAP_PASSWORD`), so `LIVE_SMTP_TO` and `LIVE_GMAIL_TO` must
-both deliver there. That mailbox may be the sender's own: folders that may hold the sender's copy (sent,
+(`LIVE_IMAP_HOST`, `LIVE_IMAP_USER`, `LIVE_IMAP_PASSWORD`), so `LIVE_SMTP_TO`, `LIVE_GMAIL_TO` and
+`LIVE_CFMAIL_TO` must all deliver there. That mailbox may be the sender's own: folders that may hold the sender's copy (sent,
 drafts, trash, and virtual ones such as all mail) are skipped. Landing in junk still passes, with a
 warning.
 
@@ -749,7 +794,10 @@ The file holds every secret the live test has; delete it, and the deployment, wh
 - Outbound: implement `Outbound` (`type`, `params`, `send(message, params, ctx)`) and register it in
   `src/outbound/index.ts`. `send` gets the channel's own parameters, never the environment; `params` is
   what a channel of the type must configure and what `/healthz` checks; `optional` lists the ones it may
-  configure, passed when set and never checked. A thrown error's message reaches the sender, with the
+  configure, passed when set and never checked. A type that uses a platform binding names its default
+  in `binding`: the core finds that one, or the one a channel names in `BINDING`, and passes only it, as
+  `ctx.binding`. `missing(params, binding)` reports what a list cannot, such as needing either a binding
+  or a set of parameters. A thrown error's message reaches the sender, with the
   channel's settings redacted, so keep anything else private, such as a server's text, out of it. A type
   that takes recipients implements `recipients(value, params)`, returning why it refuses an entry of
   `to`, and reads its own entry as `message.to?.[ctx.channel]`. `TYPE` is reserved.

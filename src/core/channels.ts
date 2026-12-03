@@ -7,6 +7,7 @@ export interface Channel {
     type: string
     adapter?: Outbound
     params: Record<string, string>
+    binding?: object
     missing: string[]
 }
 
@@ -28,9 +29,17 @@ export function resolveChannels(env: object, adapters: Record<string, Outbound>)
         }
         for (const param of adapter?.params ?? []) if (!read(param)) missing.push(param)
         for (const param of adapter?.optional ?? []) read(param)
-        channels.set(name, adapter ? { name, type, adapter, params, missing } : { name, type, params, missing })
+        const binding = adapter?.binding === undefined ? undefined : lookup(values, params.BINDING ?? adapter.binding)
+        if (adapter?.missing) missing.push(...adapter.missing(params, binding))
+        channels.set(name, adapter ? { name, type, adapter, params, ...(binding && { binding }), missing } : { name, type, params, missing })
     }
     return channels
+}
+
+// A platform binding is an object; settings that are strings, as all are on Node, never are one.
+function lookup(values: Record<string, unknown>, name: string): object | undefined {
+    const value = Object.hasOwn(values, name) ? values[name] : undefined
+    return (typeof value === 'object' || typeof value === 'function') && value !== null ? value : undefined
 }
 
 export function param(params: Record<string, string>, name: string): string {
